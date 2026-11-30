@@ -177,7 +177,8 @@ class BLEDOMInstance:
         self._rgb_color_base = (255, 255, 255)  # Base RGB without brightness scaling
         self._brightness = 255
         self._effect = None
-        self._effect_speed = 128  # Default medium speed (0-255 range)
+        # Clamped to the model effect_speed_range after detection (see _detect_model).
+        self._effect_speed = 128
         self._color_temp_kelvin = None
         self._mic_effect = None
         self._mic_sensitivity = 50
@@ -250,7 +251,23 @@ class BLEDOMInstance:
         if not self._model_name:
             LOGGER.warning("Unknown model for device %s", self._device.name)
             self._model_name = "ELK-BLEDOM"  # Default fallback
-    
+
+        # Keep effect speed inside the model range (e.g. ELK-BLEDDM is 0-100;
+        # the generic default 128 is out of range and makes effects look static).
+        min_speed = self._model.get_min_effect_speed(self._model_name)
+        max_speed = self._model.get_max_effect_speed(self._model_name)
+        if not min_speed <= self._effect_speed <= max_speed:
+            clamped = max(min_speed, min(self._effect_speed, max_speed))
+            LOGGER.debug(
+                "%s: Clamping effect speed %s -> %s (range %s-%s)",
+                self._device.name,
+                self._effect_speed,
+                clamped,
+                min_speed,
+                max_speed,
+            )
+            self._effect_speed = clamped
+
     async def apply_brightness_mode(self, mode: str) -> None:
         """Apply new brightness mode and reconnect if needed."""
         mode = (mode or "auto").lower()

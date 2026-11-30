@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import voluptuous as vol
 from typing import Any, Optional, Tuple
@@ -430,13 +431,17 @@ class BLEDOMLight(RestoreEntity, LightEntity):
                 effects_class_name,
             )
             await self._instance.set_effect(effect_value)
-            # ELK-BLEDOB exposes speed as a separate command and can drop the
-            # immediate second packet.  Preserve the existing sequence for
-            # other models, where applying speed with an effect may be needed.
+            # ELK-BLEDOB: skip the immediate speed write (second packet can be dropped).
+            # ELK-BLEDDM: per-write settle in _write() already spaces effect → speed.
+            # MELK (e.g. OC21 in #157): delay only before speed — pacing every write
+            # made colour/brightness changes flicker more.
             if (
                 self._instance.model_name != "ELK-BLEDOB"
                 and self._instance.effect_speed is not None
             ):
+                model_name = (self._instance.model_name or "").upper()
+                if model_name.startswith("MELK"):
+                    await asyncio.sleep(0.3)
                 await self._instance.set_effect_speed(
                     self._instance.effect_speed
                 )
