@@ -59,6 +59,7 @@ This integration currently supports the following device models:
 - **MELK-OG10**
 - **MELK-OA21**
 - **LEDBLE**
+- **LEDBLE-** (MAC-style names such as `LEDBLE-0D13C6`; write-only `ffe1`, no `ffe2`)
 - **LEDBLE-02** (star projectors; adds flicker motor on/off, mode and speed)
 - **LED-**
 - **JACKYLED**

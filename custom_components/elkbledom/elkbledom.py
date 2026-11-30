@@ -990,12 +990,27 @@ class BLEDOMInstance:
             self._write_uuid = None
             LOGGER.error("%s: Could not find write characteristic: %s", self.name, write_uuid)
         
-        # For devices like MELK that don't use notifications, only write_uuid is required
-        if self._device.name.lower().startswith("melk") or self._device.name.lower().startswith("modelx"):
+        # Write-only controllers (MELK/MODELX, and LEDBLE strips with no
+        # notify/ffe2 characteristic) only need the write UUID to connect.
+        device_name_lower = (self._device.name or "").lower()
+        write_only = (
+            device_name_lower.startswith("melk")
+            or device_name_lower.startswith("modelx")
+            or device_name_lower.startswith("ledble")
+            or (
+                self._model.get_read_uuid(self._model_name) or ""
+            ).lower()
+            in ("", "none")
+        )
+        if write_only:
             result = bool(self._write_uuid)
-            LOGGER.debug("%s: Device doesn't require read UUID, resolved: %s", self.name, result)
+            LOGGER.debug(
+                "%s: Device doesn't require read UUID, resolved: %s",
+                self.name,
+                result,
+            )
             return result
-        
+
         return bool(self._read_uuid and self._write_uuid)
 
     def _reset_disconnect_timer(self) -> None:

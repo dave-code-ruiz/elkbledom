@@ -204,6 +204,19 @@
     }
   },
   {
+    "name": "LEDBLE-",
+    "write_uuid": "0000ffe1-0000-1000-8000-00805f9b34fb",
+    "read_uuid": "0000ffe1-0000-1000-8000-00805f9b34fb",
+    "handle": 14,
+    "effects_class": "EFFECTS",
+    "effects_list": "EFFECTS_list",
+    "commands": {
+      "turn_on": [126, 7, 4, 255, 0, 1, 2, 1, 239],
+      "turn_off": [126, 0, 4, 0, 0, 0, 255, 0, 239],
+      "color": [126, 0, 5, 3, "r", "g", "b", 10, 239]
+    }
+  },
+  {
     "name": "LEDBLE-02",
     "write_uuid": "0000ffe1-0000-1000-8000-00805f9b34fb",
     "read_uuid": "0000ffe2-0000-1000-8000-00805f9b34fb",
