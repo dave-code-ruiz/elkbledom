@@ -737,12 +737,26 @@ class BLEDOMInstance:
 
             LOGGER.debug("%s: Connected; RSSI: %s", self.name, self.rssi)
             
-            # Execute login command BEFORE resolving characteristics for MELK/MODELX devices
-            # These devices disconnect if login is not performed first
-            if self._device.name.lower().startswith("melk") or self._device.name.lower().startswith("modelx"):
-                LOGGER.debug("%s: Executing login procedure before service discovery; RSSI: %s", self.name, self.rssi)
+            # Execute model handshake BEFORE resolving characteristics when
+            # models.json defines "handshake" for this model (MELK classic login,
+            # MELK-OF21 clock handshake, etc.). No hardcoded login frames here.
+            restore_power_after_handshake = False
+            now = datetime.datetime.now()
+            _, _, day_of_week = datetime.date.today().isocalendar()
+            handshake_cmds = self._model.get_handshake_cmds(
+                self._model_name,
+                int(now.strftime("%H")),
+                int(now.strftime("%M")),
+                int(now.strftime("%S")),
+                day_of_week,
+            )
+            if handshake_cmds:
+                LOGGER.debug(
+                    "%s: Executing handshake before service discovery; RSSI: %s",
+                    self.name,
+                    self.rssi,
+                )
                 try:
-                    # Get services to find write UUID for login
                     temp_services = None
                     try:
                         temp_services = client.services
@@ -752,28 +766,43 @@ class BLEDOMInstance:
                         except (AttributeError, Exception) as e:
                             LOGGER.error("%s: Failed to get services: %s", self.name, e)
                             raise
-                    
+
                     temp_write_uuid = None
-                    
-                    # Find write characteristic for login
                     write_uuid = self._model.get_write_uuid(self._model_name)
                     if write_uuid and (char := temp_services.get_characteristic(write_uuid)):
-                        temp_write_uuid = str(char.uuid)  # Ensure it's a string
-                        LOGGER.debug("%s: Found write UUID for login: %s", self.name, temp_write_uuid)
-                    
+                        temp_write_uuid = str(char.uuid)
+                        LOGGER.debug(
+                            "%s: Found write UUID for handshake: %s",
+                            self.name,
+                            temp_write_uuid,
+                        )
+
                     if temp_write_uuid:
-                        LOGGER.info("%s: Executing login sequence...", self.name)
-                        await client.write_gatt_char(temp_write_uuid, bytes([0x7e, 0x07, 0x83]), response=False)
-                        await asyncio.sleep(1)
-                        await client.write_gatt_char(temp_write_uuid, bytes([0x7e, 0x04, 0x04]), response=False)
-                        await asyncio.sleep(1)
-                        LOGGER.info("%s: Login sequence completed", self.name)
+                        restore_power_after_handshake = (
+                            self._model.get_restore_power_after_handshake(
+                                self._model_name
+                            )
+                        )
+                        LOGGER.info(
+                            "%s: Executing handshake (%s, %d frames)...",
+                            self.name,
+                            self._model_name,
+                            len(handshake_cmds),
+                        )
+                        for frame in handshake_cmds:
+                            await client.write_gatt_char(
+                                temp_write_uuid, bytes(frame), response=False
+                            )
+                            await asyncio.sleep(1)
+                        LOGGER.info("%s: Handshake sequence completed", self.name)
                     else:
-                        LOGGER.warning("%s: Could not find write UUID for login procedure", self.name)
+                        LOGGER.warning(
+                            "%s: Could not find write UUID for handshake", self.name
+                        )
                 except Exception as e:
-                    LOGGER.error("%s: Login procedure failed: %s", self.name, e)
+                    LOGGER.error("%s: Handshake procedure failed: %s", self.name, e)
                     # Continue anyway, might work for some devices
-            
+
             # Try to get services with fallback
             services_obj = None
             try:
@@ -785,7 +814,7 @@ class BLEDOMInstance:
                     LOGGER.error("%s: Failed to get services: %s", self.name, e)
                     await client.disconnect()
                     raise
-            
+
             resolved = self._resolve_characteristics(services_obj)
             if not resolved:
                 # Try to handle services failing to load
@@ -800,7 +829,7 @@ class BLEDOMInstance:
                         except (AttributeError, Exception) as e:
                             LOGGER.warning("%s: Could not get services with either method: %s", self.name, e)
                             raise
-                    
+
                     if alt_services:
                         resolved = self._resolve_characteristics(alt_services)
                         self._cached_services = alt_services if resolved else None
@@ -808,7 +837,7 @@ class BLEDOMInstance:
                     LOGGER.warning("%s: Could not resolve characteristics from services; RSSI: %s", self.name, self.rssi)
             else:
                 self._cached_services = services_obj if resolved else None
-            
+
             if not resolved:
                 await client.clear_cache()
                 await client.disconnect()
@@ -821,15 +850,14 @@ class BLEDOMInstance:
             self._client = client
             self._reset_disconnect_timer()
 
-            # The MELK/MODELX login ends with a bare 7e 04 04 (power command
-            # prefix) which switches the strip off.  Re-send power-on when the
-            # requested state is on, otherwise later colour/brightness writes
-            # go to a strip that stays dark while HA reports it as on.
-            if self._is_on and (
-                self._device.name.lower().startswith("melk")
-                or self._device.name.lower().startswith("modelx")
-            ):
-                LOGGER.debug("%s: Restoring power after login; RSSI: %s", self.name, self.rssi)
+            # Some handshakes (classic MELK 7e 04 04) switch the strip off.
+            # Restore power only when models.json sets restore_power_after_handshake.
+            if self._is_on and restore_power_after_handshake:
+                LOGGER.debug(
+                    "%s: Restoring power after handshake; RSSI: %s",
+                    self.name,
+                    self.rssi,
+                )
                 await self._write_while_connected(
                     self._model.get_turn_on_cmd(self._model_name)
                 )

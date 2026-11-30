@@ -223,8 +223,14 @@
       "min_kelvin": 1800,
       "max_kelvin": 7000
     },
-    "motor_modes": {"swing": 0, "rotate": 1},
-    "motor_speed_range": {"min": 1, "max": 10}
+    "motor_modes": {
+      "swing": 0,
+      "rotate": 1
+    },
+    "motor_speed_range": {
+      "min": 1,
+      "max": 10
+    }
   },
   {
     "name": "LED-",
@@ -312,7 +318,12 @@
     "color_temp_range": {
       "min_kelvin": 1800,
       "max_kelvin": 7000
-    }
+    },
+    "handshake": [
+      [126, 7, 131],
+      [126, 4, 4]
+    ],
+    "restore_power_after_handshake": true
   },
   {
     "name": "MELK-OF10",
@@ -334,7 +345,31 @@
     "color_temp_range": {
       "min_kelvin": 1800,
       "max_kelvin": 7000
-    }
+    },
+    "handshake": [
+      [126, 7, 131],
+      [126, 4, 4]
+    ],
+    "restore_power_after_handshake": true
+  },
+  {
+    "name": "MELK-OF21",
+    "write_uuid": "0000fff3-0000-1000-8000-00805f9b34fb",
+    "read_uuid": "0000fff4-0000-1000-8000-00805f9b34fb",
+    "effects_class": "EFFECTS_MELK_Ox",
+    "effects_list": "EFFECTS_list_MELK_Ox",
+    "commands": {
+      "turn_on": [126, 7, 4, 255, 0, 1, 2, 1, 239],
+      "turn_off": [126, 7, 4, 0, 0, 0, 2, 1, 239],
+      "color": [126, 7, 5, 3, "r", "g", "b", 16, 239],
+      "brightness": [126, 4, 1, "i", 1, 255, 2, 1, 239],
+      "effect": [126, 7, 3, "v", 6, 255, 255, 0, 239]
+    },
+    "handshake": [
+      [126, 6, 131, "hh", "mm", "ss", "dow", 0, 239],
+      [126, 7, 55, 255, 255, 255, 0, 255, 239]
+    ],
+    "restore_power_after_handshake": false
   },
   {
     "name": "MELK-OC10",
@@ -356,7 +391,12 @@
     "color_temp_range": {
       "min_kelvin": 1800,
       "max_kelvin": 7000
-    }
+    },
+    "handshake": [
+      [126, 7, 131],
+      [126, 4, 4]
+    ],
+    "restore_power_after_handshake": true
   },
   {
     "name": "MELK-OA10",
@@ -378,7 +418,12 @@
     "color_temp_range": {
       "min_kelvin": 1800,
       "max_kelvin": 7000
-    }
+    },
+    "handshake": [
+      [126, 7, 131],
+      [126, 4, 4]
+    ],
+    "restore_power_after_handshake": true
   },
   {
     "name": "MELK-OA21",
@@ -393,7 +438,12 @@
       "effect": [126, 5, 3, "v", 6, 255, 255, 0, 239],
       "color": [126, 0, 5, 3, "r", "g", "b", 0, 239],
       "brightness": [126, 4, 1, "i", 1, 255, 255, 0, 239]
-    }
+    },
+    "handshake": [
+      [126, 7, 131],
+      [126, 4, 4]
+    ],
+    "restore_power_after_handshake": true
   },
   {
     "name": "MELK",
@@ -415,7 +465,12 @@
     "color_temp_range": {
       "min_kelvin": 1800,
       "max_kelvin": 7000
-    }
+    },
+    "handshake": [
+      [126, 7, 131],
+      [126, 4, 4]
+    ],
+    "restore_power_after_handshake": true
   },
   {
     "name": "ELK-BULB2",

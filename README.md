@@ -55,6 +55,7 @@ This integration currently supports the following device models:
 - **MELK-OA10**
 - **MELK-OC10**
 - **MELK-OF10**
+- **MELK-OF21**
 - **MELK-OG10**
 - **MELK-OA21**
 - **LEDBLE**

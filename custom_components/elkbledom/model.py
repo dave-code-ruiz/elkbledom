@@ -385,6 +385,48 @@ class Model:
             return self._models[internal_key].get("commands", {}).get("query")
         return None
     
+    def get_handshake_cmds(
+        self,
+        internal_key: str,
+        hour: int,
+        minute: int,
+        second: int,
+        day_of_week: int,
+    ) -> Optional[List[List[int]]]:
+        """Build connect handshake frames from models.json, or None if unset.
+
+        Placeholders in handshake arrays: hh / mm / ss / dow.
+        """
+        if internal_key not in self._models:
+            return None
+        raw = self._models[internal_key].get("handshake")
+        if not raw:
+            return None
+        filled: List[List[int]] = []
+        for frame in raw:
+            cmd: List[int] = []
+            for x in frame:
+                if x == "hh":
+                    cmd.append(int(hour))
+                elif x == "mm":
+                    cmd.append(int(minute))
+                elif x == "ss":
+                    cmd.append(int(second))
+                elif x == "dow":
+                    cmd.append(int(day_of_week))
+                else:
+                    cmd.append(int(x))
+            filled.append(cmd)
+        return filled
+
+    def get_restore_power_after_handshake(self, internal_key: str) -> bool:
+        """Whether handshake turns the strip off and power must be restored."""
+        if internal_key in self._models:
+            return bool(
+                self._models[internal_key].get("restore_power_after_handshake", False)
+            )
+        return False
+
     def get_sync_time_cmd(self, internal_key: str, hour: int, minute: int, second: int, day_of_week: int) -> List[int]:
         """Get sync time command (same for all models)"""
         return [0x7e, 0x00, 0x83, hour, minute, second, day_of_week, 0x00, 0xef]
