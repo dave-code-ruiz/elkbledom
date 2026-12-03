@@ -18,6 +18,7 @@ from homeassistant.components.light import (
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_EFFECT,
     ATTR_RGB_COLOR,
+    ATTR_TRANSITION,
     ATTR_WHITE,
     ColorMode,
     LightEntity,
@@ -97,7 +98,10 @@ class BLEDOMLight(RestoreEntity, LightEntity):
             device_color_modes.add(ColorMode.RGB)
             self._attr_color_mode = ColorMode.RGB
         self._attr_supported_color_modes = device_color_modes
-        self._attr_supported_features = LightEntityFeature.EFFECT if has_effect else LightEntityFeature(0)
+        features = LightEntityFeature.TRANSITION
+        if has_effect:
+            features |= LightEntityFeature.EFFECT
+        self._attr_supported_features = features
         self._attr_name = name
         self._attr_effect = None
         self._attr_unique_id = self._instance.address
@@ -341,9 +345,56 @@ class BLEDOMLight(RestoreEntity, LightEntity):
         res = tuple(color * set_brightness // 255 for color in rgb)
         return res
 
+    async def _async_transition_rgb_brightness(
+        self,
+        duration: float,
+        start_rgb: Tuple[int, int, int],
+        end_rgb: Tuple[int, int, int],
+        start_bri: int,
+        end_bri: int,
+    ) -> None:
+        """Fade RGB and brightness over duration seconds."""
+        steps = max(1, min(20, int(duration / 0.06) or 1))
+        step_delay = max(duration / steps, 0.06)
+        for i in range(1, steps + 1):
+            ratio = i / steps
+            step_rgb = tuple(
+                int(start_rgb[j] + (end_rgb[j] - start_rgb[j]) * ratio) for j in range(3)
+            )
+            step_bri = int(start_bri + (end_bri - start_bri) * ratio)
+            step_bri = max(1, min(255, step_bri))
+            await self._instance.set_color(step_rgb, is_base_color=True)
+            await asyncio.sleep(0.06)
+            await self._instance.set_brightness(step_bri)
+            await asyncio.sleep(step_delay)
+
+    async def _async_transition_brightness(
+        self,
+        duration: float,
+        start_bri: int,
+        end_bri: int,
+        apply_brightness,
+    ) -> None:
+        """Fade brightness with a mode-specific writer (color temp / white)."""
+        steps = max(1, min(20, int(duration / 0.06) or 1))
+        step_delay = max(duration / steps, 0.06)
+        for i in range(1, steps + 1):
+            ratio = i / steps
+            step_bri = int(start_bri + (end_bri - start_bri) * ratio)
+            step_bri = max(1, min(255, step_bri))
+            await apply_brightness(step_bri)
+            await asyncio.sleep(step_delay)
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         LOGGER.debug(f"Params turn on: {kwargs} color mode: {self._attr_color_mode}")
-        if not self.is_on:
+        transition = kwargs.get(ATTR_TRANSITION)
+        try:
+            transition = float(transition) if transition is not None else 0.0
+        except (TypeError, ValueError):
+            transition = 0.0
+
+        was_off = not self.is_on
+        if was_off:
             await self._instance.turn_on()
             if self._instance.reset:
                 LOGGER.debug("Change color to white to reset led strip when other infrared control interact")
@@ -352,7 +403,70 @@ class BLEDOMLight(RestoreEntity, LightEntity):
                 if ATTR_WHITE in kwargs:
                     await self._instance.set_white(kwargs[ATTR_WHITE])
 
-        
+        # Soft fade for RGB / brightness / white / color-temp (not for effects).
+        if transition > 0 and ATTR_EFFECT not in kwargs:
+            start_bri = 1 if was_off else (self.brightness or 1)
+            end_bri = int(kwargs.get(ATTR_BRIGHTNESS, self.brightness or 255) or 255)
+            end_bri = max(1, min(255, end_bri))
+
+            if ATTR_RGB_COLOR in kwargs or (
+                self._attr_color_mode == ColorMode.RGB
+                and (ATTR_BRIGHTNESS in kwargs or ATTR_RGB_COLOR in kwargs)
+            ):
+                self._attr_color_mode = ColorMode.RGB
+                end_rgb = match_max_scale(
+                    (255,),
+                    kwargs.get(ATTR_RGB_COLOR, self.rgb_color or (255, 255, 255)),
+                )
+                start_rgb = end_rgb if was_off else (self.rgb_color or end_rgb)
+                await self._async_transition_rgb_brightness(
+                    transition, start_rgb, end_rgb, start_bri, end_bri
+                )
+                self._attr_effect = None
+                self.async_write_ha_state()
+                return
+
+            if ATTR_COLOR_TEMP_KELVIN in kwargs or (
+                self._attr_color_mode == ColorMode.COLOR_TEMP
+                and ATTR_BRIGHTNESS in kwargs
+            ):
+                self._attr_color_mode = ColorMode.COLOR_TEMP
+                new_temp = kwargs.get(ATTR_COLOR_TEMP_KELVIN) or self.color_temp_kelvin
+                if not new_temp:
+                    new_temp = (
+                        self._instance.min_color_temp_kelvin
+                        + self._instance.max_color_temp_kelvin
+                    ) // 2
+
+                async def _apply_ct(bri: int) -> None:
+                    await self._instance.set_color_temp_kelvin(new_temp, bri)
+
+                await self._async_transition_brightness(
+                    transition, start_bri, end_bri, _apply_ct
+                )
+                self._attr_effect = None
+                self.async_write_ha_state()
+                return
+
+            if ATTR_WHITE in kwargs or (
+                self._attr_color_mode == ColorMode.WHITE
+                and ATTR_BRIGHTNESS in kwargs
+            ):
+                if ColorMode.WHITE in self._attr_supported_color_modes:
+                    self._attr_color_mode = ColorMode.WHITE
+                white_end = int(kwargs.get(ATTR_WHITE, end_bri) or end_bri)
+                white_end = max(1, min(255, white_end))
+
+                async def _apply_white(bri: int) -> None:
+                    await self._instance.set_white(bri)
+
+                await self._async_transition_brightness(
+                    transition, start_bri, white_end, _apply_white
+                )
+                self._attr_effect = None
+                self.async_write_ha_state()
+                return
+
         if ATTR_BRIGHTNESS in kwargs and kwargs[ATTR_BRIGHTNESS] != self.brightness:
             brightness = kwargs[ATTR_BRIGHTNESS]
             if self._attr_color_mode == ColorMode.RGB and self.rgb_color is not None:
@@ -455,6 +569,43 @@ class BLEDOMLight(RestoreEntity, LightEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         LOGGER.debug(f"Params turn off: {kwargs} color mode: {self._attr_color_mode}")
+        transition = kwargs.get(ATTR_TRANSITION)
+        try:
+            transition = float(transition) if transition is not None else 0.0
+        except (TypeError, ValueError):
+            transition = 0.0
+
+        if transition > 0 and self.is_on:
+            start_bri = self.brightness or 255
+            if self._attr_color_mode == ColorMode.RGB and self.rgb_color is not None:
+                start_rgb = self.rgb_color
+                await self._async_transition_rgb_brightness(
+                    transition, start_rgb, start_rgb, start_bri, 1
+                )
+            elif self._attr_color_mode == ColorMode.COLOR_TEMP:
+                temp = self.color_temp_kelvin or (
+                    (
+                        self._instance.min_color_temp_kelvin
+                        + self._instance.max_color_temp_kelvin
+                    )
+                    // 2
+                )
+
+                async def _apply_ct(bri: int) -> None:
+                    await self._instance.set_color_temp_kelvin(temp, bri)
+
+                await self._async_transition_brightness(
+                    transition, start_bri, 1, _apply_ct
+                )
+            elif self._attr_color_mode == ColorMode.WHITE:
+
+                async def _apply_white(bri: int) -> None:
+                    await self._instance.set_white(bri)
+
+                await self._async_transition_brightness(
+                    transition, start_bri, 1, _apply_white
+                )
+
         await self._instance.turn_off()
         self.async_write_ha_state()
 
