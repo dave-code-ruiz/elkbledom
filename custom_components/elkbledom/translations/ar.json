@@ -1,0 +1,47 @@
+{
+    "config": {
+        "step": {
+            "user": {
+                "data": {
+                    "mac": "عنوان MAC للبلوتوث",
+                    "name": "الاسم"
+                },
+                "title": "اختر إضاءة Elkbledom. تأكّد من أن الإضاءة في مجال رؤيتك للتحقّق منها."
+            },
+            "validate": {
+                "data": {
+                    "retry": "إعادة محاولة التحقّق من الاتصال؟",
+                    "flicker": "هل ومضت الإضاءة؟"
+                },
+                "title": "التحقّق من اتصال Elkbledom"
+            },
+            "manual": {
+                "data": {
+                    "mac": "عنوان MAC للبلوتوث",
+                    "name": "الاسم"
+                },
+                "title": "أدخل عنوان MAC للبلوتوث"
+            }
+        },
+        "error": {
+            "connect": "تعذّر الاتصال بـ Elkbledom"
+        },
+        "abort": {
+            "cannot_validate": "تعذّر التحقّق من إضاءة Elkbledom",
+            "cannot_connect": "تعذّر الاتصال بـ Elkbledom",
+            "not_supported": "إضاءة Elkbledom غير مدعومة",
+            "invalid_discovery_info": "معلومات الاكتشاف في جهاز البلوتوث غير صالحة"
+        }
+    },
+    "options": {
+        "step": {
+          "user": {
+            "data": {
+              "reset": "إعادة ضبط اللون عند تشغيل الإضاءة",
+              "delay": "مهلة قطع الاتصال بالثواني (0 تعني عدم قطع الاتصال أبدًا)"
+            }
+          }
+        }
+      },
+    "title": "Elkbledom"
+}
